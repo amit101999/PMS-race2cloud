@@ -3,11 +3,15 @@ const CLIENT_LIST_BATCH = 270;
 
 /*
  * Catalyst's own bookkeeping columns. Every other clientIds column goes to the
- * Client page, including PAN, Aadhaar, bank and nominee details: the operators
+ * Client page, including PAN, Aadhaar and bank details: the operators
  * need them, and the page lets each user choose which columns to show.
  * ROWID is still selected for row keys; it is just not offered as a column.
  */
-const SYSTEM_COLUMNS = ["CREATORID", "CREATEDTIME", "MODIFIEDTIME"];
+const SYSTEM_COLUMNS = [
+  "CREATORID", "CREATEDTIME", "MODIFIEDTIME",
+  // Used only by the CRM sync functions to find a record's rows.
+  "CRM_Client_Id", "CRM_UCC_Id", "CRM_Enrollment_Id", "CRM_Nominee_Id",
+];
 
 /** A clientIds row without the Catalyst system columns. */
 const withoutSystemColumns = (row) => {
@@ -64,6 +68,44 @@ export const getClientList = async (req, res) => {
       message: "Failed to fetch client list",
       error: error.message,
     });
+  }
+};
+
+/**
+ * GET /api/client/nominees?accountCode=
+ * The nominees of the client that owns this account. A client's nominees are stored
+ * once, so every account of the client returns the same list. Rows copied from the
+ * old client master have no CRM id and are found by the client's PAN.
+ */
+export const getClientNominees = async (req, res) => {
+  try {
+    const zcql = req.catalystApp.zcql();
+    const accountCode = String(req.query.accountCode || "").trim();
+    if (!accountCode) {
+      return res.status(400).json({ message: "accountCode is required" });
+    }
+
+    const clientRows = await zcql.executeZCQLQuery(
+      `SELECT CRM_Client_Id, First_Holder_PAN FROM clientIds WHERE WS_Account_code = '${esc(accountCode)}' LIMIT 1`,
+    );
+    const client = clientRows?.[0]?.clientIds;
+    if (!client) {
+      return res.status(404).json({ message: "No client found for the given account code" });
+    }
+
+    const pan = String(client.First_Holder_PAN ?? "").trim().toUpperCase();
+    const conditions = [];
+    if (client.CRM_Client_Id) conditions.push(`CRM_Client_Id = '${esc(client.CRM_Client_Id)}'`);
+    if (pan) conditions.push(`Client_PAN = '${esc(pan)}'`);
+    if (conditions.length === 0) return res.json({ data: [] });
+
+    const rows = await zcql.executeZCQLQuery(
+      `SELECT * FROM Client_Nominees WHERE ${conditions.join(" OR ")} ORDER BY ROWID ASC`,
+    );
+    return res.json({ data: (rows || []).map((r) => withoutSystemColumns(r.Client_Nominees)) });
+  } catch (error) {
+    console.error("Client nominees fetch error:", error);
+    res.status(500).json({ message: "Failed to fetch nominees", error: error.message });
   }
 };
 
