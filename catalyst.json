@@ -47,7 +47,11 @@
       "CustodyMatchRunner",
       "CustodyMatchCleanup",
       "HoldingComparisonRunner",
-      "FAHoldingsGenerator"
+      "FAHoldingsGenerator",
+      "CrmClientMasterSync",
+      "CrmUccSync",
+      "CrmSchemeEnrollmentSync",
+      "CrmAccountGroupMasterSync"
     ],
     "ignore": [],
     "source": "functions"

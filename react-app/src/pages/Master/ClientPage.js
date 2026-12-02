@@ -23,7 +23,6 @@ const DEFAULT_COLUMNS = [
   "Status",
   "Group_Name",
   "Scheme_Code",
-  "Fund_Strategy_Code",
   "Account_Type",
   "Client_Status",
   "DP_Client_Id",
@@ -38,6 +37,21 @@ const COLUMN_LABELS = {
 };
 
 const labelFor = (column) => COLUMN_LABELS[column] || column.replace(/_/g, " ");
+
+/* Nominee table: column name and heading. */
+const NOMINEE_COLUMNS = [
+  ["Nominee_Name", "Name"],
+  ["Nominee_Relationship", "Relationship"],
+  ["Nominee_PAN", "PAN"],
+  ["Nominee_Aadhar", "Aadhaar"],
+  ["Nominee_Weightage", "Weightage"],
+  ["Nominee_Phone", "Phone"],
+  ["Nominee_Email", "Email"],
+  ["Nominee_Address", "Address"],
+  ["Nominee_DOB", "Date of Birth"],
+  ["Nominee_Guardian", "Guardian"],
+  ["Old_Account_Codes", "Old Accounts"],
+];
 
 /* The user's chosen columns are kept in this browser only. */
 const COLUMNS_STORAGE_KEY = "clientMaster.columns";
@@ -85,6 +99,80 @@ function displayValue(val) {
   return String(val);
 }
 
+function NomineesCard({ client, onClose }) {
+  const [nominees, setNominees] = useState(null);
+  const [error, setError] = useState("");
+  const cardRef = useRef(null);
+  const accountCode = client[VIRTUAL_FIELD];
+
+  useEffect(() => {
+    let cancelled = false;
+    setNominees(null);
+    setError("");
+    (async () => {
+      try {
+        const res = await fetch(
+          `${BASE_URL}/client/nominees?accountCode=${encodeURIComponent(accountCode)}`,
+        );
+        const json = await res.json();
+        if (cancelled) return;
+        if (res.ok) setNominees(json.data || []);
+        else setError(json.message || "Failed to load nominees.");
+      } catch (err) {
+        console.error("Client nominees fetch error:", err);
+        if (!cancelled) setError("Failed to fetch nominees.");
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [accountCode]);
+
+  useEffect(() => {
+    cardRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, [nominees, error]);
+
+  return (
+    <div className="temp-transaction-card" ref={cardRef}>
+      <div className="client-details-header">
+        <h3>
+          Nominees – {displayValue(client.Client_name)} ({accountCode})
+        </h3>
+        <button type="button" className="cm-secondary" onClick={onClose}>
+          Close
+        </button>
+      </div>
+      {error && <div className="cm-verdict bad">{error}</div>}
+      {!error && nominees === null && <p className="cm-empty">Loading nominees...</p>}
+      {!error && nominees?.length === 0 && (
+        <p className="cm-empty">No nominees for this client.</p>
+      )}
+      {!error && nominees?.length > 0 && (
+        <div className="data-table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                {NOMINEE_COLUMNS.map(([column, label]) => (
+                  <th key={column}>{label}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {nominees.map((nominee) => (
+                <tr key={nominee.ROWID}>
+                  {NOMINEE_COLUMNS.map(([column]) => (
+                    <td key={column}>{displayValue(nominee[column])}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ClientPage() {
   const [clients, setClients] = useState([]);
   const [tableColumns, setTableColumns] = useState([]);
@@ -94,6 +182,7 @@ function ClientPage() {
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
+  const [nomineeClient, setNomineeClient] = useState(null);
   const [showDropdown, setShowDropdown] = useState(false);
   const dropdownRef = useRef(null);
 
@@ -373,6 +462,7 @@ function ClientPage() {
                           {shownColumns.map((c) => (
                             <th key={c}>{labelFor(c)}</th>
                           ))}
+                          <th>Nominees</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -381,6 +471,16 @@ function ClientPage() {
                             {shownColumns.map((c) => (
                               <td key={c}>{displayValue(row[c])}</td>
                             ))}
+                            <td>
+                              <button
+                                type="button"
+                                className="cm-secondary"
+                                disabled={!row[VIRTUAL_FIELD]}
+                                onClick={() => setNomineeClient(row)}
+                              >
+                                View
+                              </button>
+                            </td>
                           </tr>
                         ))}
                       </tbody>
@@ -402,6 +502,10 @@ function ClientPage() {
               )}
             </div>
           </div>
+        )}
+
+        {nomineeClient && (
+          <NomineesCard client={nomineeClient} onClose={() => setNomineeClient(null)} />
         )}
       </div>
     </MainLayout>
