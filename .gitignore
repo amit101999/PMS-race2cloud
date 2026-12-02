@@ -15,3 +15,6 @@ test-data
 /docs/master data
 /docs
 negative-holdings/client/.env
+
+# Local MCP server config (URL contains an access key)
+.mcp.json

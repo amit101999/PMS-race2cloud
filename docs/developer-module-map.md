@@ -128,7 +128,7 @@ A table links modules even when they share no code file. If you change how a col
 | `Holdings` | `CalculateHoldingWorkers` (after a commit), `RebuildHoldingtable` (after a corporate action, a transaction deletion, a commit with a late trade, an Equity or Mutual Funds Pre-commit, or an OPI/OPO Commit), the Equity and Mutual Funds Pre-commits (`EquityReload.js` deletes the affected pairs first), `HoldingUpdateManually`, `CalculateHoldingPerAccount`, `CalculateHoldingsPerAccount`, Update ISIN | Everything that uses `holdingsFromTable.js`, Demerger, `UpdateBonusTable`, `UpdateDividendData`, `ExportDividendAccounts`, `ExportAllCustomerHoldingData`, `FAHoldingsGenerator` |
 | `Cash_Balance_Per_Transaction` (passbook) | `Cal_CB_Append_TxnUpload`, `Cal_CB_Per_TNX` (manual, after a transaction deletion, for a commit with a late trade, or after an Equity Pre-commit), Equity Pre-commit (`EquityReload.js` deletes the affected passbooks first), `UpdateDividendData` (dividend credit), Update ISIN | Cash Balance passbook, cash exports, Dividend (already-paid check). The OPI/OPO Commit never touches it. |
 | `Cash_Ledger` | `CashCalculation` | Analytics cash summary (`CashController.js`). This is a different table from the passbook. |
-| `Security_List` | `UpdatesSecurity_ClientMasters` / `UpdateSecurity_ClientMaster` (new ISINs), Equity Pre-commit (deletes unused stub rows), `MegerFn`, `DemergerFn` (new company ISIN), Update ISIN | Security Master, every corporate action page, Analytics, Reports, `EnrichTransactionSecurity` |
+| `Security_List` | `UpdatesSecurity_ClientMasters` / `UpdateSecurity_ClientMaster` (new ISINs), Equity Pre-commit (deletes unused stub rows), `MegerFn`, `DemergerFn` (new company ISIN), Update ISIN, Security Master (Asset Class, Fund Sector) | Security Master, every corporate action page, Analytics, Reports, `EnrichTransactionSecurity` |
 | `clientIds` (Client Master) | `UpdatesSecurity_ClientMasters` / `UpdateSecurity_ClientMaster`, Equity Pre-commit (deletes unused stub rows) | Client Master, everything that uses `mapVirtualToActualCodes.js`, custody matching, `ExportCorpActionReport`, `FAHoldingsGenerator`, `ExportAllCustomerHoldingData` |
 | `Bhav_Copy` | Bhav Copy upload, Update ISIN | Analytics, holdings reports, `FAHoldingsGenerator`, `ExportAllCustomerHoldingData` |
 | `Split`, `Split_Account` | Split (`SplitController.js`), `RebuildHoldingtable` (`Split_Account`), Update ISIN (`Split`) | Holdings functions, custodian check, transaction export, corporate action reports, Merger preview |
@@ -168,13 +168,14 @@ List of client accounts: virtual code → actual code. Business guide 3.1.
 ### 4.2 Security Master
 List of every share and fund. Business guide 3.2.
 
-- **Screen:** `react-app/src/pages/Master/SecurityPage.js`
-- **API:** `/api/security` → `router/securityRouter/SecurityRouter.js` → `controller/security/securityController.js`
-- **Own files:** the three files above.
-- **Shared files:** `/api/security/list` is also called by Analytics and Reports.
+- **Screen:** `react-app/src/pages/Master/SecurityPage.js`, with the Bulk Update card in `SecurityBulkUpdate.js`
+- **API:** `/api/security` → `router/securityRouter/SecurityRouter.js` → `controller/security/securityController.js`, `util/security/classificationFile.js` (reads and checks the bulk CSV)
+- **Own files:** the five files above.
+- **Shared files:** `/api/security/list` is also called by Analytics and Reports. The Bulk Update card uses `UploadGlyph` and `FileGlyph` from `CustodyMatchPanel.js`. Styles are in `ClientPage.css`.
 - **Background functions:** `UpdatesSecurity_ClientMasters` (new ISINs), then `EnrichTransactionSecurity` (fills security code and name on trades). `MegerFn` and `DemergerFn` add new-company ISINs.
-- **Tables:** reads `Security_List`.
+- **Tables:** reads `Security_List`; `POST /classification` (one security) and `POST /classification/apply` (bulk CSV; `/classification/preview` saves nothing) write its `Asset_Class` and `Fund_Sector` (both varchar 100, empty = not filled).
 - **Before you change:** every corporate action page picks its share from `Security_List`.
+  - `/classification` matches the row by `ROWID` (sent as text), because the CASH row's ISIN is the text `null`. Nothing else reads the two columns yet.
 
 ### 4.3 Transaction Type Master
 List of transaction type codes and what each one means (BY- = Buy, SL+ = Sell, ...). Business guide 3.3.
