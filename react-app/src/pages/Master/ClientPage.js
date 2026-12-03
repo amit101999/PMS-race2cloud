@@ -2,6 +2,10 @@ import React, { useState, useEffect, useMemo, useRef } from "react";
 import MainLayout from "../../layouts/MainLayout";
 import { Pagination } from "../../components/common/CommonComponents";
 import { BASE_URL } from "../../constant";
+import ColumnFilterPopover, {
+  compareText,
+  filterValueLabel,
+} from "./ColumnFilterPopover";
 import "../SplitPage/SplitPage.css";
 import "./ClientPage.css";
 import "../TempTransactionUpload/tokens.css";
@@ -99,6 +103,44 @@ function displayValue(val) {
   return String(val);
 }
 
+/** The cell as compared by filters and sorting; a blank cell is "". */
+const cellText = (row, column) => String(row[column] ?? "").trim();
+
+/** Rows that match every column filter except the one on `exceptColumn`. */
+function applyFilters(rows, filters, exceptColumn) {
+  const active = Object.entries(filters)
+    .filter(([column]) => column !== exceptColumn)
+    .map(([column, values]) => [column, new Set(values)]);
+  if (active.length === 0) return rows;
+  return rows.filter((row) =>
+    active.every(([column, values]) => values.has(cellText(row, column))),
+  );
+}
+
+/** A copy of the rows in order; blank cells are last in both directions. */
+function sortRows(rows, column, direction) {
+  return [...rows].sort((rowA, rowB) => {
+    const a = cellText(rowA, column);
+    const b = cellText(rowB, column);
+    if (a === "" || b === "") return (a === "" ? 1 : 0) - (b === "" ? 1 : 0);
+    return direction === "asc" ? compareText(a, b) : compareText(b, a);
+  });
+}
+
+function FilterGlyph({ filled }) {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+      <path
+        d="M2 3h12l-4.5 5.5V13l-3 1.5v-6z"
+        fill={filled ? "currentColor" : "none"}
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 function NomineesCard({ client, onClose }) {
   const [nominees, setNominees] = useState(null);
   const [error, setError] = useState("");
@@ -178,13 +220,16 @@ function ClientPage() {
   const [tableColumns, setTableColumns] = useState([]);
   const [chosenColumns, setChosenColumns] = useState(loadSavedColumns);
   const [showColumnPicker, setShowColumnPicker] = useState(false);
+  const [columnSearch, setColumnSearch] = useState("");
+  const columnSearchRef = useRef(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [search, setSearch] = useState("");
+  const [filters, setFilters] = useState({});
+  const [openFilter, setOpenFilter] = useState(null);
+  const [sortColumn, setSortColumn] = useState("");
+  const [sortDirection, setSortDirection] = useState(null);
   const [page, setPage] = useState(1);
   const [nomineeClient, setNomineeClient] = useState(null);
-  const [showDropdown, setShowDropdown] = useState(false);
-  const dropdownRef = useRef(null);
 
   /* Load every client once; the table shows all by default. */
   useEffect(() => {
@@ -218,51 +263,65 @@ function ClientPage() {
     };
   }, []);
 
-  /* Single search: match virtual code OR actual code (actual → all related virtuals). */
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return clients;
-    return clients.filter((r) => {
-      const virtual = String(r[VIRTUAL_FIELD] ?? "").toLowerCase();
-      const actual = String(r[ACTUAL_FIELD] ?? "").toLowerCase();
-      return virtual.includes(q) || actual.includes(q);
-    });
-  }, [clients, search]);
+  const filtered = useMemo(
+    () => applyFilters(clients, filters),
+    [clients, filters],
+  );
 
-  /* Reset to the first page whenever the filter changes. */
+  const sortedRows = useMemo(() => {
+    if (!sortColumn || !sortDirection) return filtered;
+    return sortRows(filtered, sortColumn, sortDirection);
+  }, [filtered, sortColumn, sortDirection]);
+
   useEffect(() => {
     setPage(1);
-  }, [search]);
+  }, [filters, sortColumn, sortDirection]);
 
-  /* Close the suggestion dropdown when clicking outside. */
-  useEffect(() => {
-    const handler = (e) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
-        setShowDropdown(false);
-      }
-    };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, []);
-
-  /* Autocomplete — distinct virtual codes from matches (includes actual-code hits). */
-  const suggestions = useMemo(() => {
-    const seen = new Set();
-    const out = [];
-    for (const r of filtered) {
-      const code = String(r[VIRTUAL_FIELD] ?? "").trim();
-      if (code && !seen.has(code)) {
-        seen.add(code);
-        out.push(code);
-      }
-      if (out.length >= 50) break;
+  /*
+   * Values for the open filter list: those left by the other columns' filters.
+   * Ticked values always stay listed so they can be unticked.
+   */
+  const openColumn = openFilter?.column;
+  const filterOptions = useMemo(() => {
+    if (!openColumn) return [];
+    const counts = new Map();
+    for (const row of applyFilters(clients, filters, openColumn)) {
+      const value = cellText(row, openColumn);
+      counts.set(value, (counts.get(value) || 0) + 1);
     }
-    return out;
-  }, [filtered]);
+    for (const value of filters[openColumn] || []) {
+      if (!counts.has(value)) counts.set(value, 0);
+    }
+    return [...counts]
+      .map(([value, count]) => ({ value, count }))
+      .sort((a, b) => {
+        if (a.value === "") return 1;
+        if (b.value === "") return -1;
+        return compareText(a.value, b.value);
+      });
+  }, [clients, filters, openColumn]);
 
-  const handleSelectSuggestion = (code) => {
-    setSearch(code);
-    setShowDropdown(false);
+  const allColumnValues = useMemo(() => {
+    if (!openColumn) return [];
+    return [...new Set(clients.map((row) => cellText(row, openColumn)))];
+  }, [clients, openColumn]);
+
+  const handleFilterChange = (column, values) => {
+    setFilters((current) => {
+      const next = { ...current };
+      if (values.length > 0) next[column] = values;
+      else delete next[column];
+      return next;
+    });
+  };
+
+  const handleSortClick = (direction) => {
+    setSortDirection((current) => (current === direction ? null : direction));
+  };
+
+  const clearFilters = () => {
+    setFilters({});
+    setOpenFilter(null);
   };
 
   /*
@@ -278,18 +337,38 @@ function ClientPage() {
   }, [tableColumns, chosenColumns]);
 
   const addableColumns = useMemo(
-    () => tableColumns.filter((c) => !shownColumns.includes(c)),
+    () =>
+      tableColumns
+        .filter((c) => !shownColumns.includes(c))
+        .sort((a, b) => compareText(labelFor(a), labelFor(b))),
     [tableColumns, shownColumns],
+  );
+
+  const columnQuery = columnSearch.trim().toLowerCase();
+  const matchingColumns = addableColumns.filter((c) =>
+    labelFor(c).toLowerCase().includes(columnQuery),
   );
 
   const updateChosenColumns = (next) => {
     setChosenColumns(next);
     saveColumns(next);
+
+    // A column that is no longer on screen must not keep filtering or sorting.
+    const isShown = (column) => LOCKED_COLUMNS.includes(column) || next.includes(column);
+    setFilters((current) =>
+      Object.fromEntries(Object.entries(current).filter(([column]) => isShown(column))),
+    );
+    if (!isShown(sortColumn)) {
+      setSortColumn("");
+      setSortDirection(null);
+    }
+    setOpenFilter(null);
   };
 
   const handleAddColumn = (column) => {
-    if (!column) return;
     updateChosenColumns([...shownColumns.slice(LOCKED_COLUMNS.length), column]);
+    // The clicked button disappears, so the cursor goes back to the search box.
+    columnSearchRef.current?.focus({ preventScroll: true });
   };
 
   const handleRemoveColumn = (column) => {
@@ -298,10 +377,10 @@ function ClientPage() {
     );
   };
 
-  /* Exports every client matching the search, with the columns on screen. */
+  /* Exports every client matching the filters, in the order and with the columns on screen. */
   const handleExport = () => {
     const header = shownColumns.map((c) => csvEscapeCell(labelFor(c))).join(",");
-    const lines = filtered.map((row) =>
+    const lines = sortedRows.map((row) =>
       shownColumns.map((c) => csvEscapeCell(row[c])).join(","),
     );
     const today = new Date().toISOString().slice(0, 10);
@@ -310,78 +389,14 @@ function ClientPage() {
 
   const pageRows = useMemo(() => {
     const start = (page - 1) * PAGE_SIZE;
-    return filtered.slice(start, start + PAGE_SIZE);
-  }, [filtered, page]);
+    return sortedRows.slice(start, start + PAGE_SIZE);
+  }, [sortedRows, page]);
+
+  const filteredColumns = shownColumns.filter((c) => filters[c]);
 
   return (
     <MainLayout title="Master · Client">
       <div className="temp-transaction-container txn-ops ops-page client-page">
-        {/* Filter */}
-        <div className="temp-transaction-card">
-          <div className="client-filter-card">
-            <div className="cash-filter-field">
-              <div className="account-code-search" ref={dropdownRef}>
-                <label className="search-label">Filter by Virtual Code</label>
-                <div className="search-input-wrapper">
-                  <span className="search-icon">&#128269;</span>
-                  <input
-                    type="text"
-                    className="search-input"
-                    placeholder="Search Virtual or Actual Code..."
-                    value={search}
-                    onChange={(e) => {
-                      setSearch(e.target.value);
-                      setShowDropdown(true);
-                    }}
-                    onFocus={() => setShowDropdown(true)}
-                  />
-                  {search && (
-                    <span className="clear-icon" onClick={() => setSearch("")}>
-                      &#10005;
-                    </span>
-                  )}
-                </div>
-
-                {showDropdown && suggestions.length > 0 && (
-                  <div className="search-dropdown">
-                    <div className="dropdown-header">Virtual Code</div>
-                    <div className="dropdown-options">
-                      {suggestions.map((code) => (
-                        <div
-                          key={code}
-                          className="dropdown-option"
-                          onClick={() => handleSelectSuggestion(code)}
-                        >
-                          {code}
-                        </div>
-                      ))}
-                    </div>
-                    <div className="dropdown-footer">
-                      {suggestions.length} of {filtered.length} matches
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <button
-              type="button"
-              className="cm-secondary client-view-columns-btn"
-              aria-expanded={showColumnPicker}
-              disabled={loading || Boolean(error)}
-              onClick={() => setShowColumnPicker((open) => !open)}
-            >
-              View Columns ({shownColumns.length})
-              <span
-                className={`client-view-columns-arrow${showColumnPicker ? " open" : ""}`}
-                aria-hidden="true"
-              >
-                ▾
-              </span>
-            </button>
-          </div>
-        </div>
-
         {/* Table */}
         {loading && <p className="cm-empty">Loading clients...</p>}
         {!loading && error && (
@@ -400,8 +415,80 @@ function ClientPage() {
                 </div>
               </div>
 
+              <div className="client-sort-toolbar">
+                <label className="client-sort-label" htmlFor="client-sort-column">
+                  Sort by
+                </label>
+                <select
+                  id="client-sort-column"
+                  className="client-sort-select"
+                  value={sortColumn}
+                  onChange={(e) => {
+                    setSortColumn(e.target.value);
+                    if (!e.target.value) setSortDirection(null);
+                  }}
+                >
+                  <option value="">Choose column</option>
+                  {shownColumns.map((c) => (
+                    <option key={c} value={c}>
+                      {labelFor(c)}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className={`client-sort-btn${sortDirection === "asc" ? " active" : ""}`}
+                  aria-label="Sort A to Z"
+                  aria-pressed={sortDirection === "asc"}
+                  disabled={!sortColumn}
+                  onClick={() => handleSortClick("asc")}
+                >
+                  A→Z
+                </button>
+                <button
+                  type="button"
+                  className={`client-sort-btn${sortDirection === "desc" ? " active" : ""}`}
+                  aria-label="Sort Z to A"
+                  aria-pressed={sortDirection === "desc"}
+                  disabled={!sortColumn}
+                  onClick={() => handleSortClick("desc")}
+                >
+                  Z→A
+                </button>
+
+                <button
+                  type="button"
+                  className="cm-secondary client-view-columns-btn"
+                  aria-expanded={showColumnPicker}
+                  onClick={() => {
+                    setShowColumnPicker((open) => !open);
+                    setColumnSearch("");
+                  }}
+                >
+                  View Columns ({shownColumns.length})
+                  <span
+                    className={`client-view-columns-arrow${showColumnPicker ? " open" : ""}`}
+                    aria-hidden="true"
+                  >
+                    ▾
+                  </span>
+                </button>
+              </div>
+
               {showColumnPicker && (
                 <div className="client-column-picker">
+                  <div className="client-column-head">
+                    <span className="client-column-title">
+                      Columns on screen ({shownColumns.length})
+                    </span>
+                    <button
+                      type="button"
+                      className="client-filter-link"
+                      onClick={() => updateChosenColumns(DEFAULT_COLUMNS)}
+                    >
+                      Reset to default
+                    </button>
+                  </div>
                   <div className="client-column-chips">
                     {shownColumns.map((c) =>
                       LOCKED_COLUMNS.includes(c) ? (
@@ -415,93 +502,188 @@ function ClientPage() {
                           <button
                             type="button"
                             className="client-column-remove"
+                            title={`Remove ${labelFor(c)}`}
                             aria-label={`Remove ${labelFor(c)}`}
                             onClick={() => handleRemoveColumn(c)}
                           >
-                            −
+                            ×
                           </button>
                         </span>
                       ),
                     )}
                   </div>
-                  <div className="client-column-actions">
-                    <select
-                      className="client-column-add"
-                      value=""
-                      disabled={addableColumns.length === 0}
-                      onChange={(e) => handleAddColumn(e.target.value)}
-                    >
-                      <option value="">
-                        {addableColumns.length === 0 ? "All columns shown" : "+ Add column"}
-                      </option>
-                      {addableColumns.map((c) => (
-                        <option key={c} value={c}>
-                          {labelFor(c)}
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      type="button"
-                      className="cm-secondary"
-                      onClick={() => updateChosenColumns(DEFAULT_COLUMNS)}
-                    >
-                      Reset to default
-                    </button>
+
+                  <div className="client-column-head client-column-add-head">
+                    <span className="client-column-title">
+                      Add a column ({addableColumns.length} available)
+                    </span>
+                    <input
+                      ref={columnSearchRef}
+                      type="search"
+                      className="client-filter-search client-column-search"
+                      placeholder="Search columns..."
+                      aria-label="Search columns to add"
+                      value={columnSearch}
+                      onChange={(e) => setColumnSearch(e.target.value)}
+                    />
+                  </div>
+                  <div className="client-column-list">
+                    {matchingColumns.length === 0 && (
+                      <p className="client-filter-none client-column-none">
+                        {addableColumns.length === 0
+                          ? "All columns are on screen."
+                          : "No column matches your search."}
+                      </p>
+                    )}
+                    {matchingColumns.map((c) => (
+                      <button
+                        key={c}
+                        type="button"
+                        className="client-column-option"
+                        title={`Add ${labelFor(c)}`}
+                        onClick={() => handleAddColumn(c)}
+                      >
+                        <span className="client-column-plus" aria-hidden="true">
+                          +
+                        </span>
+                        <span className="client-filter-value">{labelFor(c)}</span>
+                      </button>
+                    ))}
                   </div>
                 </div>
               )}
 
-              {filtered.length === 0 ? (
-                <p className="cm-empty">No clients match your filter.</p>
-              ) : (
-                <>
-                  <div className="data-table-wrap">
-                    <table className="data-table">
-                      <thead>
-                        <tr>
-                          {shownColumns.map((c) => (
-                            <th key={c}>{labelFor(c)}</th>
-                          ))}
-                          <th>Nominees</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {pageRows.map((row, i) => (
-                          <tr key={row.ROWID ?? i}>
-                            {shownColumns.map((c) => (
-                              <td key={c}>{displayValue(row[c])}</td>
-                            ))}
-                            <td>
+              {filteredColumns.length > 0 && (
+                <div className="client-filter-chips">
+                  <span className="client-sort-label">Filters</span>
+                  {filteredColumns.map((c) => (
+                    <span key={c} className="client-column-chip">
+                      {labelFor(c)}:{" "}
+                      {filters[c].length === 1
+                        ? filterValueLabel(filters[c][0])
+                        : `${filters[c].length} selected`}
+                      <button
+                        type="button"
+                        className="client-column-remove"
+                        aria-label={`Remove ${labelFor(c)} filter`}
+                        onClick={() => handleFilterChange(c, [])}
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                  <button type="button" className="client-filter-link" onClick={clearFilters}>
+                    Clear all
+                  </button>
+                </div>
+              )}
+
+              <div className="data-table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      {shownColumns.map((c) => {
+                        const isFiltered = Boolean(filters[c]);
+                        const isSorted = sortDirection && sortColumn === c;
+                        const sortLabel = sortDirection === "asc" ? "ascending" : "descending";
+                        return (
+                          <th key={c} aria-sort={isSorted ? sortLabel : undefined}>
+                            <div className="client-filter-th">
+                              {labelFor(c)}
                               <button
                                 type="button"
-                                className="cm-secondary"
-                                disabled={!row[VIRTUAL_FIELD]}
-                                onClick={() => setNomineeClient(row)}
+                                className={`client-filter-icon${isFiltered ? " active" : ""}`}
+                                title={`Filter ${labelFor(c)}`}
+                                aria-label={`Filter ${labelFor(c)}`}
+                                aria-haspopup="dialog"
+                                aria-expanded={openColumn === c}
+                                onClick={(e) =>
+                                  setOpenFilter(
+                                    openColumn === c
+                                      ? null
+                                      : { column: c, anchor: e.currentTarget },
+                                  )
+                                }
                               >
-                                View
+                                <FilterGlyph filled={isFiltered} />
                               </button>
-                            </td>
-                          </tr>
+                            </div>
+                          </th>
+                        );
+                      })}
+                      <th>Nominees</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pageRows.length === 0 && (
+                      <tr>
+                        <td colSpan={shownColumns.length + 1}>
+                          {clients.length === 0 ? (
+                            "No clients found."
+                          ) : (
+                            <>
+                              No clients match your filters.{" "}
+                              <button
+                                type="button"
+                                className="client-filter-link"
+                                onClick={clearFilters}
+                              >
+                                Clear all
+                              </button>
+                            </>
+                          )}
+                        </td>
+                      </tr>
+                    )}
+                    {pageRows.map((row, i) => (
+                      <tr key={row.ROWID ?? i}>
+                        {shownColumns.map((c) => (
+                          <td key={c}>{displayValue(row[c])}</td>
                         ))}
-                      </tbody>
-                    </table>
-                  </div>
+                        <td>
+                          <button
+                            type="button"
+                            className="cm-secondary"
+                            disabled={!row[VIRTUAL_FIELD]}
+                            onClick={() => setNomineeClient(row)}
+                          >
+                            View
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
 
-                  <div className="client-table-footer">
-                    <Pagination
-                      currentPage={page}
-                      pageSize={PAGE_SIZE}
-                      totalRows={filtered.length}
-                      onPageChange={setPage}
-                    />
-                    <button type="button" className="cm-primary" onClick={handleExport}>
-                      Export
-                    </button>
-                  </div>
-                </>
+              {filtered.length > 0 && (
+                <div className="client-table-footer">
+                  <Pagination
+                    currentPage={page}
+                    pageSize={PAGE_SIZE}
+                    totalRows={filtered.length}
+                    onPageChange={setPage}
+                  />
+                  <button type="button" className="cm-primary" onClick={handleExport}>
+                    Export
+                  </button>
+                </div>
               )}
             </div>
           </div>
+        )}
+
+        {openFilter && (
+          <ColumnFilterPopover
+            key={openColumn}
+            label={labelFor(openColumn)}
+            options={filterOptions}
+            allValues={allColumnValues}
+            applied={filters[openColumn] || []}
+            anchor={openFilter.anchor}
+            onApply={(values) => handleFilterChange(openColumn, values)}
+            onClose={() => setOpenFilter(null)}
+          />
         )}
 
         {nomineeClient && (

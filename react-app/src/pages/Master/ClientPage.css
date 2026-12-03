@@ -145,8 +145,7 @@
 }
 
 /* .cm-secondary carries a top margin for stacked forms; these sit in a row. */
-.client-page .client-filter-card .cm-secondary,
-.client-page .client-column-actions .cm-secondary {
+.client-page .client-filter-card .cm-secondary {
   margin-top: 0;
 }
 
@@ -185,7 +184,7 @@
   margin-top: 12px;
 }
 
-/* Column picker: chips for the columns on screen, then "+ Add column" */
+/* Column picker: chips for the columns on screen, then the columns to add */
 .client-column-picker {
   display: flex;
   flex-direction: column;
@@ -247,22 +246,6 @@
   color: var(--txo-error, #b91c1c);
 }
 
-.client-column-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-}
-
-.client-column-add {
-  min-width: 220px;
-  padding: 6px 10px;
-  border: 1px solid var(--txo-border-strong, #d1d5db);
-  border-radius: 6px;
-  background: var(--txo-surface, #ffffff);
-  font-size: 13px;
-}
-
 /* Security Master: Bulk Update card */
 .client-page .security-template-btn {
   margin-top: 0;
@@ -296,4 +279,350 @@
 
 .client-page .security-skip-reason {
   color: var(--txo-error);
+}
+
+/* Client Master: sort toolbar above the table */
+.client-sort-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.client-sort-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ds-text-muted);
+}
+
+.client-sort-select {
+  height: 34px;
+  min-width: 190px;
+  padding: 0 10px;
+  border: 1px solid var(--ds-border-strong);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-surface);
+  color: var(--ds-text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.client-sort-btn {
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--ds-border-strong);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-surface);
+  color: var(--ds-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.client-sort-btn:hover:not(:disabled) {
+  border-color: var(--ds-brand);
+  color: var(--ds-brand);
+}
+
+.client-sort-btn.active,
+.client-sort-btn.active:hover:not(:disabled) {
+  background: var(--ds-brand);
+  border-color: var(--ds-brand);
+  color: #ffffff;
+}
+
+.client-sort-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.client-page .client-sort-toolbar .client-view-columns-btn {
+  height: 34px;
+  margin-top: 0;
+  padding: 0 14px;
+}
+
+/* Client Master: filter chips, header icons and the filter list */
+.client-filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.client-filter-th {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.client-filter-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: var(--ds-radius-sm);
+  background: transparent;
+  color: var(--ds-text-muted);
+  cursor: pointer;
+}
+
+.client-filter-icon:hover,
+.client-filter-icon[aria-expanded="true"] {
+  background: var(--ds-surface);
+  color: var(--ds-brand);
+}
+
+.client-filter-icon.active,
+.client-filter-icon.active:hover {
+  background: var(--ds-brand);
+  color: #ffffff;
+}
+
+.client-filter-popover {
+  position: fixed;
+  z-index: 250; /* above the sticky table header, below the page header (300) */
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-sizing: border-box;
+  max-width: calc(100vw - 16px);
+  padding: 12px;
+  background: var(--ds-surface);
+  border: 1px solid var(--ds-border);
+  border-radius: 8px;
+  box-shadow: 0 10px 28px rgba(16, 24, 40, 0.16);
+  font-family: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
+  font-size: 13px;
+  color: var(--ds-text);
+}
+
+.client-filter-head,
+.client-filter-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.client-filter-title {
+  font-weight: 600;
+}
+
+.client-filter-close {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: var(--ds-radius-sm);
+  background: transparent;
+  color: var(--ds-text-muted);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.client-filter-close:hover {
+  background: var(--ds-neutral-bg);
+}
+
+.client-filter-search {
+  box-sizing: border-box;
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--ds-border-strong);
+  border-radius: var(--ds-radius-md);
+  font: inherit;
+}
+
+.client-filter-search:focus {
+  outline: 2px solid var(--ds-brand-tint);
+  border-color: var(--ds-brand);
+}
+
+.client-filter-actions {
+  font-size: 12px;
+  color: var(--ds-text-muted);
+}
+
+.client-filter-links {
+  display: inline-flex;
+  gap: 12px;
+}
+
+.client-filter-link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--ds-brand);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.client-filter-link:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.client-filter-link:disabled {
+  color: var(--ds-text-faint);
+  cursor: not-allowed;
+}
+
+.client-filter-options {
+  max-height: 240px;
+  margin: 0 -6px;
+  overflow-y: auto;
+}
+
+.client-filter-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px;
+  border-radius: var(--ds-radius-sm);
+  cursor: pointer;
+}
+
+.client-filter-option:hover {
+  background: var(--ds-brand-tint);
+}
+
+.client-filter-option input {
+  flex: none;
+  margin: 0;
+  accent-color: var(--ds-brand);
+}
+
+.client-filter-value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.client-filter-count {
+  color: var(--ds-text-muted);
+  font-size: 12px;
+}
+
+.client-filter-apply {
+  height: 34px;
+  border: none;
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-brand);
+  color: #ffffff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.client-filter-apply:hover:not(:disabled) {
+  background: var(--ds-brand-hover);
+}
+
+.client-filter-apply:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.client-filter-none {
+  margin: 0;
+  padding: 12px 6px;
+  text-align: center;
+  color: var(--ds-text-muted);
+}
+
+.client-sort-btn:focus-visible,
+.client-filter-icon:focus-visible,
+.client-filter-close:focus-visible,
+.client-filter-apply:focus-visible,
+.client-filter-link:focus-visible {
+  outline: 2px solid var(--ds-brand);
+  outline-offset: 2px;
+}
+
+/* Client Master: View Columns panel */
+.client-column-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.client-column-add-head {
+  padding-top: 12px;
+  border-top: 1px solid var(--ds-border);
+}
+
+.client-column-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ds-text);
+}
+
+.client-column-search {
+  width: 280px;
+  max-width: 100%;
+  padding-left: 34px;
+  /* Search icon; the colour is --ds-text-muted (#667085). */
+  background: var(--ds-surface)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23667085' stroke-width='1.6' stroke-linecap='round'%3E%3Ccircle cx='7' cy='7' r='4.5'/%3E%3Cpath d='M10.5 10.5 14 14'/%3E%3C/svg%3E")
+    no-repeat 11px center / 15px 15px;
+  font-size: 13px;
+}
+
+.client-column-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 6px;
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.client-column-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-surface);
+  color: var(--ds-text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.client-column-option:hover {
+  border-color: var(--ds-brand);
+  background: var(--ds-brand-tint);
+}
+
+.client-column-option:focus-visible {
+  outline: 2px solid var(--ds-brand);
+  outline-offset: -2px;
+}
+
+.client-column-plus {
+  color: var(--ds-brand);
+  font-weight: 700;
+}
+
+.client-column-none {
+  grid-column: 1 / -1;
 }
