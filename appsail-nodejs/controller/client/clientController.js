@@ -2,7 +2,7 @@ const esc = (s) => String(s ?? "").replace(/'/g, "''");
 const CLIENT_LIST_BATCH = 270;
 
 /*
- * Catalyst's own bookkeeping columns. Every other clientIds column goes to the
+ * Catalyst's own bookkeeping columns and others the page does not need. Every other clientIds column goes to the
  * Client page, including PAN, Aadhaar and bank details: the operators
  * need them, and the page lets each user choose which columns to show.
  * ROWID is still selected for row keys; it is just not offered as a column.
@@ -11,6 +11,8 @@ const SYSTEM_COLUMNS = [
   "CREATORID", "CREATEDTIME", "MODIFIEDTIME",
   // Used only by the CRM sync functions to find a record's rows.
   "CRM_Client_Id", "CRM_UCC_Id", "CRM_Enrollment_Id", "CRM_Nominee_Id",
+  // Still in the table but not needed on the page. DOB repeats Date_Of_Birth.
+  "User_Name", "DOB",
 ];
 
 /** A clientIds row without the Catalyst system columns. */

@@ -160,16 +160,16 @@ Each module uses the same template. The order matches the business guide.
 ### 4.1 Client Master
 List of client accounts: virtual code → actual code. Business guide 3.1.
 
-- **Screen:** `react-app/src/pages/Master/ClientPage.js`
+- **Screen:** `react-app/src/pages/Master/ClientPage.js`, with the column filter list in `ColumnFilterPopover.js`
 - **API:** `/api/client` → `router/clientRouter/ClientRouter.js` → `controller/client/clientController.js`
-- **Own files:** the three files above.
+- **Own files:** the four files above.
 - **Shared files:** none.
 - **Background functions:** `UpdatesSecurity_ClientMasters` (job, pool `UpdateMasters`, started by the Transaction Upload commit) adds new codes. `UpdateSecurity_ClientMaster` is its event-driven twin. `CrmClientMasterSync`, `CrmUccSync`, `CrmSchemeEnrollmentSync` and `CrmAccountGroupMasterSync` (event) are the Signals targets for created / updated records in the Zoho CRM modules `Client_Masters`, `UCCs`, `Scheme_Enrollments` and `Account_Group_Master`. They share `crmClientSync.js`, **copied into all four folders** (change every copy together). One row = one enrollment: virtual code = enrollment `Name`, `Actual_Code` = UCC `Name`; `Account_Code` is left alone. An enrollment event reads its client, UCC and group (same PAN) from CRM through the connection `zoho_crm_connection`. CRM fields fill only columns that exist. The client's nominee subform goes to `Client_Nominees`, one row per nominee, always read from CRM (a "created" event has no nominee list) and matched by the subform row id (`CRM_Nominee_Id`); a nominee removed in CRM is deleted there.
 - **Tables:** reads `clientIds` and `Client_Nominees` (`/api/client/nominees`). Both are written by the functions above. `Client_Nominees` rows without `CRM_Client_Id` came from the old client master and are found by `Client_PAN`; the first CRM list for that PAN replaces them.
 - **Before you change:**
   - `clientIds` drives every virtual → actual code conversion, so a column change affects custody matching, all corporate action checks, Analytics and Reports.
-  - `/api/client/list` and `/details` return every `clientIds` column except `SYSTEM_COLUMNS` (`CREATORID`, `CREATEDTIME`, `MODIFIEDTIME`, `CRM_Client_Id`, `CRM_UCC_Id`, `CRM_Enrollment_Id`) in `clientController.js`, PAN, Aadhaar and bank columns included (operators need them). `/list` also returns `columns`, the column names the page can offer. A column added to the table appears in the page's **+ Add column** list on its own.
-  - `ClientPage.js` shows `DEFAULT_COLUMNS` until the user picks columns; `WS_Account_code` and `Actual_Code` are locked. The choice is kept in browser `localStorage` (`clientMaster.columns`). **Export** builds the CSV in the browser from the loaded rows.
+  - `/api/client/list` and `/details` return every `clientIds` column except `SYSTEM_COLUMNS` (`CREATORID`, `CREATEDTIME`, `MODIFIEDTIME`, `CRM_Client_Id`, `CRM_UCC_Id`, `CRM_Enrollment_Id`, `CRM_Nominee_Id`, and the hidden `User_Name`, `DOB`) in `clientController.js`, PAN, Aadhaar and bank columns included (operators need them). `/list` also returns `columns`, the column names the page can offer. A column added to the table appears in the page's **Add a column** list on its own.
+  - `ClientPage.js` shows `DEFAULT_COLUMNS` until the user picks columns; `WS_Account_code` and `Actual_Code` are locked. The choice is kept in browser `localStorage` (`clientMaster.columns`). **Export** builds the CSV in the browser from the loaded rows. Column filters and sorting also run in the browser on the loaded rows; ticks reach the table only on **Apply**, and the list search waits 300 ms (`useDebouncedValue`). They are not saved.
 
 ### 4.2 Security Master
 List of every share and fund. Business guide 3.2.
