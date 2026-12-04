@@ -51,7 +51,9 @@
       "CrmClientMasterSync",
       "CrmUccSync",
       "CrmSchemeEnrollmentSync",
-      "CrmAccountGroupMasterSync"
+      "CrmAccountGroupMasterSync",
+      "CrmDealSync",
+      "CrmSchemeSync"
     ],
     "ignore": [],
     "source": "functions"

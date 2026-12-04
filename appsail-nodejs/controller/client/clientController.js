@@ -13,13 +13,14 @@ const SYSTEM_COLUMNS = [
   "CRM_Client_Id", "CRM_UCC_Id", "CRM_Enrollment_Id", "CRM_Nominee_Id",
   // Still in the table but not needed on the page. DOB repeats Date_Of_Birth.
   "User_Name", "DOB",
-  "Account_Code", "Annual_Income", "Auto_Mail_Flag", "Ayan_Branch", "Bill_Group",
-  "Client_Mother_s_Name", "Father_Husband_Name", "Gender", "Intermediary", "Group_Contact",
-  "Nationality", "Net_Worth", "Place_Of_Birth", "Relationship_Mgr", "Village_Town_Area", "CP_Code",
-  "Taxable", "Custodian", "Depository", "Account_Type", "Operation_Type", "Salutation", "Firm_Code",
-  "WS_client_id", "Activation_Status", "Dividend_Account_No",
+  "Account_Code", "Annual_Income", "Auto_Mail_Flag",
+  "Client_Mother_s_Name", "Father_Husband_Name", "Gender",
+  "Net_Worth", "Place_Of_Birth", "Relationship_Mgr", "Village_Town_Area", "CP_Code",
+  "Operation_Type", "Salutation",
+  "WS_client_id", "Activation_Status",
   "Second_Holder_Name", "Second_Holder_PAN", "Second_Holder_DOB", "Second_Holder_Aadhaar",
   "Second_Holder_Contact", "Second_Holder_Email", "Second_Holder_KYC_Status",
+  "MAPIN", "First_Holder_DOB", "Occupation",
 ];
 
 /** A clientIds row without the Catalyst system columns. */
