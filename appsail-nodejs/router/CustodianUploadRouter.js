@@ -5,6 +5,7 @@ import {
   deleteCustodianFile,
   downloadCustodianFile,
   getDay,
+  getEntitlementSummary,
   getLatestForCorpAction,
   importMissingFiles,
   listHistory,
@@ -36,6 +37,9 @@ router.get("/day/:date", getDay);
 
 // GET /api/custodian-upload/latest?kind=&caType=split|bonus|dividend&isin=&recordDate= — the uploaded file holding that event + its row count
 router.get("/latest", getLatestForCorpAction);
+
+// GET /api/custodian-upload/summary?date= — what that date's Ex-Entitlement file holds, by CA type
+router.get("/summary", getEntitlementSummary);
 
 // GET /api/custodian-upload/history?kind= — the last 5 uploads of that kind, for Previous Uploads
 router.get("/history", listHistory);

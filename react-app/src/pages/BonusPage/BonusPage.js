@@ -2,6 +2,8 @@ import React, { useState, useEffect, useRef, useMemo } from "react";
 import MainLayout from "../../layouts/MainLayout";
 import DownloadButton from "../../components/common/DownloadButton";
 import PreviousFiles from "../HoldingComparison/holdingComparison/PreviousFiles";
+import CaFileUploadTab, { CaModuleTabs } from "../CustodianUploadPage/CaFileUploadTab";
+import { CA_FILL_NOTE, useCaNavState } from "../CustodianUploadPage/caFill";
 import SplitReconcilePanel from "../SplitPage/SplitReconcilePanel";
 import "./BonusPage.css";
 import "../TempTransactionUpload/tokens.css";
@@ -58,6 +60,9 @@ function BonusPage() {
   const [ratio2, setRatio2] = useState("");
   const [recordDate, setRecordDate] = useState("");
   const [effectiveDate, setEffectiveDate] = useState("");
+  /* Manual = this page as it has always been; file = the list from the custodian file. */
+  const [tab, setTab] = useState("manual");
+  const [filledFromFile, setFilledFromFile] = useState(false);
 
   // yyyy-mm-dd strings compare correctly as text.
   const datesOutOfOrder = Boolean(recordDate && effectiveDate && effectiveDate < recordDate);
@@ -73,6 +78,34 @@ function BonusPage() {
   const [success, setSuccess] = useState(false);
   const [applyJobName, setApplyJobName] = useState(null);
   const [applyStatus, setApplyStatus] = useState(null);
+
+  /*
+   * A security picked on Custodian Upload. The form is filled in and left for
+   * the operator to check: nothing is fetched or applied on their behalf.
+   */
+  const carried = useCaNavState();
+  useEffect(() => {
+    if (!carried) return;
+    if (carried.tab) setTab(carried.tab);
+    const fill = carried.caFill;
+    if (!fill) return;
+    setIsin(fill.isin);
+    setSearchQuery(fill.isin);
+    setSecurityName(fill.securityName);
+    // On this page ratio1 is the bonus shares and ratio2 the shares already held.
+    setRatio1(fill.investorGets);
+    setRatio2(fill.forEvery);
+    setRecordDate(fill.recordDate);
+    setEffectiveDate(fill.effectiveDate);
+    setFilledFromFile(true);
+  }, [carried]);
+
+  // The custodian file carries no security code, so take it from the securities list.
+  useEffect(() => {
+    if (!isin || securityCode) return;
+    const match = securities.find((s) => s.isin === isin);
+    if (match) setSecurityCode(match.securityCode || "");
+  }, [isin, securityCode, securities]);
 
   const [previewData, setPreviewData] = useState([]);
   const [step, setStep] = useState("form");
@@ -372,6 +405,10 @@ function BonusPage() {
   return (
     <MainLayout title="Stock Bonus">
       <div className="temp-transaction-container txn-ops ops-page">
+      <CaModuleTabs tab={tab} onChange={setTab} />
+      {tab === "file" ? <CaFileUploadTab caType="bonus" /> : null}
+      {tab === "manual" && (
+      <>
       <div className="temp-transaction-card">
 
         <div aria-live="polite">
@@ -379,6 +416,7 @@ function BonusPage() {
             <div className="cm-verdict ok">Bonus applied successfully.</div>
           )}
           {error && <div className="cm-verdict bad">{error}</div>}
+          {filledFromFile && <div className="cm-verdict warn">{CA_FILL_NOTE}</div>}
         </div>
 
         <div className="bonus-card">
@@ -785,6 +823,8 @@ function BonusPage() {
         emptyText="No Corporate Benefit Collection comparisons yet."
         refreshToken={historyToken}
       />
+      </>
+      )}
       </div>
     </MainLayout>
   );

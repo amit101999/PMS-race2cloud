@@ -422,7 +422,7 @@ export const deleteDataRows = async (zcql, kind, key) => {
 /* -------------------------------- reading -------------------------------- */
 
 /** The upload that stands for a report date: the newest one uploaded for it. */
-const activeUploadFor = async (catalystApp, kind, reportDate) => {
+export const activeUploadFor = async (catalystApp, kind, reportDate) => {
   const zcql = catalystApp.zcql();
   const [upload] = await selectUploads(
     zcql,
@@ -485,6 +485,82 @@ export const readEventRows = async (catalystApp, kind, { isin, caTypes, recordDa
     return { upload: active, rows };
   }
   return null;
+};
+
+/**
+ * The newest upload of a kind, whatever its report date. The corporate action
+ * pages have no date picker, so their File upload tab reads the latest file.
+ */
+const latestUpload = async (catalystApp, kind) => {
+  const [upload] = await selectUploads(
+    catalystApp.zcql(),
+    `Kind = '${escSql(kind)}' ORDER BY Uploaded_Ms DESC LIMIT 1`,
+  );
+  if (upload?.importStatus === IMPORT_STATUS.IMPORTING) return settleImport(catalystApp, upload.key);
+  return upload || null;
+};
+
+/**
+ * A file holds tens of distinct events, not hundreds. The limit is a guard, and
+ * the caller is told when it is reached rather than shown a quietly short list.
+ */
+const SUMMARY_LIMIT = 300;
+
+/*
+ * The columns one event is described by. Grouping on all of them gives one row
+ * per event, because every row of an event repeats them.
+ */
+const SUMMARY_COLUMNS =
+  "CA_Type, ISIN, ISIN_Name, New_ISIN, New_ISIN_Name, Record_Date, Ex_Date, Ratio, Dividend_Rate";
+
+/**
+ * What a date's Ex-Entitlement file contains: one row per event (CA type +
+ * security + record date), with the number of client accounts it touches.
+ *
+ * The file carries one line per account, so counting lines counts accounts.
+ *
+ * Read-only. Nothing here changes an upload, its rows or any module's data.
+ *
+ * @returns {Promise<{ upload: object|null, groups: object[], truncated: boolean }>}
+ *   `upload` is null when nothing is stored for the date, and `groups` is empty
+ *   while the import is still running, so the caller can tell the two apart.
+ */
+export const readEntitlementSummary = async (catalystApp, reportDate) => {
+  const kind = "entitlement";
+  const { table } = KINDS[kind];
+  const upload = reportDate
+    ? await activeUploadFor(catalystApp, kind, reportDate)
+    : await latestUpload(catalystApp, kind);
+  if (!upload || upload.importStatus !== IMPORT_STATUS.DONE) {
+    return { upload, groups: [], truncated: false };
+  }
+
+  const rows = unwrap(
+    await catalystApp.zcql().executeZCQLQuery(`
+      SELECT ${SUMMARY_COLUMNS}, COUNT(ROWID) AS Accounts FROM ${table}
+      WHERE Source_Key = '${escSql(upload.key)}'
+      GROUP BY ${SUMMARY_COLUMNS}
+      LIMIT ${SUMMARY_LIMIT}
+    `),
+    table,
+  );
+
+  const groups = rows.map((row) => ({
+    caType: String(row.CA_Type || ""),
+    isin: String(row.ISIN || ""),
+    isinName: String(row.ISIN_Name || ""),
+    newIsin: String(row.New_ISIN || ""),
+    newIsinName: String(row.New_ISIN_Name || ""),
+    recordDate: dateOf(row.Record_Date),
+    exDate: dateOf(row.Ex_Date),
+    ratio: String(row.Ratio || ""),
+    dividendRate: numberOrNull(row.Dividend_Rate),
+    accounts: Number(row.Accounts ?? row["COUNT(ROWID)"]) || 0,
+  }));
+  // ZCQL promises no order with GROUP BY, so sort here for a stable screen.
+  groups.sort((a, b) => a.caType.localeCompare(b.caType) || a.isinName.localeCompare(b.isinName));
+
+  return { upload, groups, truncated: rows.length >= SUMMARY_LIMIT };
 };
 
 /** Whether a file of this kind is still being imported, to explain a missing event. */

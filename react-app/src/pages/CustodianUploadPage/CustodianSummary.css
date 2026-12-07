@@ -1,0 +1,279 @@
+/*
+ * The "what's in this file" card on Custodian Upload, and the matching list on
+ * each corporate action page's File upload tab.
+ *
+ * Only the few things the shared systems do not already provide. The tab bar
+ * is .txn-tabs from Transaction Upload and the table is .data-table from the
+ * design system; neither is restyled here.
+ */
+
+/* The new / renamed security after the arrow, inside a table cell. */
+.ca-summary-sub {
+  color: var(--ds-text-muted);
+}
+
+/* Count next to a type's name in the tab bar. */
+.ca-summary-count {
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--ds-border-subtle);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.txn-tab.active .ca-summary-count {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+/* Apply all sits above the list, opposite the file name. */
+.ca-summary-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 16px 0 12px;
+}
+
+.ca-summary-bar p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ds-text-muted);
+}
+
+/* ── Progress of this file ─────────────────────────────────────────────
+ * One line per corporate action type: name, a bar split into the stages its
+ * events sit at, and the counts. Colour alone never carries the meaning:
+ * every segment is named with its count beside the bar.
+ */
+.ca-progress-list {
+  /* One grid for the whole list, so every bar starts and ends in line.
+     Each row contributes its three cells through display: contents. */
+  display: grid;
+  grid-template-columns: minmax(92px, 148px) minmax(90px, 1fr) max-content;
+  align-items: center;
+  gap: 9px 14px;
+  margin-top: 12px;
+}
+
+.ca-progress-row {
+  display: contents;
+}
+
+.ca-progress-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ca-progress-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ds-text);
+}
+
+.ca-progress-total {
+  font-size: 12px;
+  color: var(--ds-text-faint);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ca-progress-track {
+  display: flex;
+  height: 8px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--ds-border-subtle);
+}
+
+.ca-progress-seg {
+  display: block;
+  height: 100%;
+}
+
+/* Green finished, blue still moving, a soft rail for work not begun.
+   Nothing here is red: a share that has not been started is the normal
+   state of a fresh file, not a fault, and colouring 238 dividends red
+   every morning would make a real problem harder to spot. Red stays for
+   the batch rows, where a security has actually stopped. */
+.ca-progress-seg--applied {
+  background: var(--ds-success);
+}
+
+.ca-progress-seg--receivable {
+  background: var(--ds-info);
+}
+
+.ca-progress-seg--new {
+  background: var(--ds-border);
+}
+
+.ca-progress-seg--unknown {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--ds-border-subtle) 0 4px,
+    var(--ds-border) 4px 8px
+  );
+}
+
+.ca-progress-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin: 0;
+  font-size: 12px;
+  color: var(--ds-text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Too narrow for three columns: go back to name, bar and counts stacked. */
+@media (max-width: 760px) {
+  .ca-progress-list {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .ca-progress-row {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .ca-progress-legend {
+    white-space: normal;
+  }
+}
+
+.ca-progress-legend b {
+  font-weight: 600;
+  color: var(--ds-text);
+}
+
+/* The same fill as the bar segment, as a key beside each count. The edge keeps
+   the two light fills visible against the white card. */
+.ca-progress-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  margin-right: 6px;
+  vertical-align: 1px;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 8%);
+}
+
+/* ── The batch on a module's File upload tab ──────────────────────────── */
+.ca-batch-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  margin: 16px 0 14px;
+  padding: 0;
+  list-style: none;
+  counter-reset: none;
+}
+
+.ca-batch-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px 7px 8px;
+  border: 1px solid var(--ds-border);
+  border-radius: 999px;
+  background: var(--ds-surface);
+  font-size: 12.5px;
+  color: var(--ds-text-muted);
+}
+
+.ca-batch-step-no {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--ds-border-subtle);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ds-text-muted);
+}
+
+.ca-batch-step.done {
+  border-color: var(--ds-success);
+  color: var(--ds-text);
+}
+
+.ca-batch-step.done .ca-batch-step-no {
+  background: var(--ds-success);
+  color: #fff;
+}
+
+.ca-batch-step.current {
+  border-color: var(--ds-brand);
+  background: var(--ds-brand-tint);
+  color: var(--ds-text);
+  font-weight: 600;
+}
+
+.ca-batch-step.current .ca-batch-step-no {
+  background: var(--ds-brand);
+  color: #fff;
+}
+
+/* Marks the two steps that change stored data. */
+.ca-batch-writes {
+  margin-left: 7px;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: var(--ds-warning-bg);
+  color: var(--ds-warning);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.ca-batch-warning {
+  color: var(--ds-warning);
+}
+
+/* Typing the word out is the only guard before a step that writes. */
+.ca-batch-confirm {
+  margin: 14px 0 0;
+  padding: 14px 16px;
+  border: 1px solid var(--ds-border-strong);
+  border-left: 3px solid var(--ds-warning);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-surface-sunken);
+}
+
+.ca-batch-confirm p {
+  margin: 0 0 10px;
+  font-size: 13.5px;
+}
+
+.ca-batch-confirm label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 13px;
+  color: var(--ds-text-muted);
+}
+
+.ca-batch-confirm-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.ca-batch-confirm-row input {
+  width: 140px;
+  padding: 7px 10px;
+  border: 1px solid var(--ds-border-strong);
+  border-radius: var(--ds-radius-sm);
+  font: inherit;
+  text-transform: uppercase;
+}

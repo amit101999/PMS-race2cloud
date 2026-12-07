@@ -49,10 +49,13 @@ import {
   listUploadKeys,
   missingRequiredFields,
   numberOrNull,
+  readEntitlementSummary,
   readEventRows,
   settleImport,
   startImport,
 } from "../../util/corporateAction/custodianTables.js";
+import { readEventStages, STAGE } from "../../util/corporateAction/eventStage.js";
+import { todayInIndia } from "../../util/custodyMatch/equityReload.js";
 import { PROFILE_TYPE } from "../../util/custodyMatch/fieldMap.js";
 import { STRATUS_GET_URL_OPTS, stratusSignedUrlToString } from "../../util/stratusSignedUrl.js";
 import { DATE_PATTERN } from "../../util/holdingComparison/constants.js";
@@ -279,6 +282,26 @@ const SPLIT_REQUIRED_COLUMNS = [["CA_Qty", "caQty"]];
 
 const TYPE_LABEL = { split: "Split", bonus: "Bonus", dividend: "Dividend" };
 
+/*
+ * Which module can apply a "CA Type Descr" value, for the Custodian Upload
+ * summary: the reverse of CA_TYPE_DESCR, plus the two types that have a module
+ * but no custodian check yet. A type missing here has no module, and the screen
+ * disables its Apply button.
+ *
+ * Kept separate from CA_TYPE_DESCR on purpose. That map drives the live Split /
+ * Bonus / Dividend custodian check and must not gain types it cannot read.
+ */
+const MODULE_FOR_CA_TYPE = {
+  split: { module: "split", label: "Split" },
+  bonus: { module: "bonus", label: "Bonus" },
+  "dividend in cash": { module: "dividend", label: "Dividend" },
+  demerger: { module: "demerger", label: "Demerger" },
+  merger: { module: "merger", label: "Merger" },
+};
+
+/** CA types are stored lower-cased, so an unknown one needs a readable label. */
+const titleCase = (text) => String(text || "").replace(/\b\w/g, (c) => c.toUpperCase());
+
 const coded = (code, message) => Object.assign(new Error(message), { code });
 
 /** An upload described the way the pages show a file. */
@@ -414,6 +437,90 @@ export const getLatestForCorpAction = async (req, res) => {
   }
 };
 
+/**
+ * GET /api/custodian-upload/summary?date=yyyy-mm-dd
+ *
+ * What the Ex-Entitlement file stored for that date holds, grouped by corporate
+ * action type: one row per event (security + record date), the accounts it
+ * touches, and which module can apply it.
+ *
+ * `date` is optional. Custodian Upload sends the date from its picker; the
+ * corporate action pages have no picker, so they leave it out and get the
+ * newest file.
+ *
+ * Read-only. It feeds the list on Custodian Upload and each module's File
+ * upload tab; it changes nothing.
+ */
+/**
+ * Fill in where each event of one corporate action type stands. Listing the
+ * file is what this screen is really for, so a stage that cannot be read is
+ * logged and left UNKNOWN rather than failing the whole request.
+ */
+const addStages = async (zcql, type) => {
+  try {
+    const stages = await readEventStages(zcql, type.module, type.events);
+    type.events.forEach((event, i) => {
+      event.stage = stages[i] || STAGE.UNKNOWN;
+    });
+  } catch (error) {
+    console.error(`[CustodianUpload] stages for ${type.module}:`, error);
+  }
+};
+
+/** How many events of one type sit at each stage, for the progress bar. */
+const countStages = (events) => {
+  const progress = { total: events.length, applied: 0, receivable: 0, notStarted: 0, unknown: 0 };
+  for (const event of events) {
+    if (event.stage === STAGE.RECEIVED) progress.applied += 1;
+    else if (event.stage === STAGE.RECEIVABLE) progress.receivable += 1;
+    else if (event.stage === STAGE.NEW) progress.notStarted += 1;
+    else progress.unknown += 1;
+  }
+  return progress;
+};
+
+export const getEntitlementSummary = async (req, res) => {
+  try {
+    const date = String(req.query?.date || "").trim().slice(0, 10);
+    if (date && !DATE_PATTERN.test(date)) {
+      return fail(res, 400, { code: "BAD_DATE", message: "The date must be yyyy-mm-dd." });
+    }
+
+    const { upload, groups, truncated } = await readEntitlementSummary(req.catalystApp, date);
+
+    const types = new Map();
+    for (const group of groups) {
+      const known = MODULE_FOR_CA_TYPE[group.caType] || null;
+      if (!types.has(group.caType)) {
+        types.set(group.caType, {
+          caType: group.caType,
+          label: known ? known.label : titleCase(group.caType),
+          module: known ? known.module : null,
+          events: [],
+        });
+      }
+      types.get(group.caType).events.push({ ...group, stage: STAGE.UNKNOWN });
+    }
+
+    const zcql = req.catalystApp.zcql();
+    for (const type of types.values()) {
+      if (type.module) await addStages(zcql, type);
+      type.progress = countStages(type.events);
+    }
+
+    return res.json({
+      success: true,
+      file: upload ? fileOf(upload) : null,
+      importStatus: upload?.importStatus || "",
+      types: [...types.values()],
+      truncated,
+    });
+  } catch (error) {
+    console.error("[CustodianUpload] getEntitlementSummary:", error);
+    return fail(res, 500, { message: error.message || "Could not read the custodian file." });
+  }
+};
+
 const PREVIEW_ROWS = 10;
 const DIFFERENCE_FOLDER = "CA-Differences";
 
@@ -517,6 +624,8 @@ export const compareWithCustodian = (caType) => async (req, res) => {
       warnings,
       rows: rows.slice(0, PREVIEW_ROWS),
       downloadUrl,
+      // Named so a batch can merge the reports it just produced into one file.
+      reportKey,
     });
   } catch (error) {
     if (error.code) return fail(res, 409, { code: error.code, message: error.message });
@@ -614,6 +723,8 @@ export const compareWithBenefit = (caType) => async (req, res) => {
       warnings: [],
       rows: rows.slice(0, PREVIEW_ROWS),
       downloadUrl,
+      // Named so a batch can merge the reports it just produced into one file.
+      reportKey,
     });
   } catch (error) {
     if (error.code) return fail(res, 409, { code: error.code, message: error.message });
@@ -688,6 +799,8 @@ export const compareDividendWithBenefit = async (req, res) => {
       warnings: [],
       rows: rows.slice(0, PREVIEW_ROWS),
       downloadUrl,
+      // Named so a batch can merge the reports it just produced into one file.
+      reportKey,
     });
   } catch (error) {
     if (error.code) return fail(res, 409, { code: error.code, message: error.message });
@@ -725,6 +838,78 @@ export const listDifferenceHistory = (caType) => async (req, res) => {
   } catch (error) {
     console.error(`[CustodianUpload] listDifferenceHistory(${caType}):`, error);
     return fail(res, 500, { message: error.message || "Could not list the differential files." });
+  }
+};
+
+/** At most this many per-security reports go into one merged file. */
+const MERGE_LIMIT = 100;
+
+/**
+ * Stack reports that share a header into one CSV, keeping the header once.
+ * Every report of one stage comes from the same writer, so a header that does
+ * not match means the wrong files were named and stacking them would quietly
+ * misalign the columns.
+ */
+const stackCsv = (texts) => {
+  const blocks = texts.map((text) => text.replace(/^﻿/, "").split(/\r?\n/));
+  const header = blocks[0][0];
+  if (blocks.some((lines) => lines[0] !== header)) {
+    throw Object.assign(new Error("Those reports do not have the same columns."), { code: "MIXED_REPORTS" });
+  }
+  const rows = blocks.flatMap((lines) => lines.slice(1).filter((line) => line.trim() !== ""));
+  return [header, ...rows].join("\n");
+};
+
+/**
+ * POST /api/split/history/merge (and /api/bonus/history/merge)
+ * body: { stage: "entitlement" | "benefit", keys: [...] }
+ *
+ * One report covering a whole batch, stacking the per-security reports that
+ * were just produced. Those files stay exactly where they are; this is an extra.
+ *
+ * It is filed under today's date rather than a record date, because one batch
+ * can hold securities with different record dates. The key keeps the shape
+ * listDifferenceHistory and downloadDifferenceFile already read, so the merged
+ * file appears in the page's history list like any other.
+ *
+ * @param {"split"|"bonus"} caType
+ */
+export const mergeDifferenceFiles = (caType) => async (req, res) => {
+  try {
+    const stage = String(req.body?.stage || "");
+    const folder = DIFFERENCE_FOLDERS[caType][stage];
+    if (!folder) return fail(res, 400, { code: "BAD_STAGE", message: "stage must be entitlement or benefit." });
+
+    const keys = Array.isArray(req.body?.keys) ? req.body.keys.map((k) => String(k || "")) : [];
+    // Only this corporate action's own reports, for this stage, so the endpoint
+    // cannot be used to read arbitrary objects out of the bucket.
+    const mine = keys.filter((key) => {
+      const m = DIFFERENCE_KEY_PATTERN.exec(key);
+      return m && m[1] === caType && m[2] === stage;
+    });
+    if (!keys.length || mine.length !== keys.length) {
+      return fail(res, 400, { code: "BAD_KEYS", message: `Every key must name a ${caType} ${stage} report.` });
+    }
+    if (keys.length > MERGE_LIMIT) {
+      return fail(res, 400, {
+        code: "TOO_MANY",
+        message: `A merged report covers at most ${MERGE_LIMIT} securities.`,
+      });
+    }
+
+    const bucket = getBucket(req.catalystApp);
+    const texts = [];
+    for (const key of mine) texts.push((await getBuffer(bucket, key)).toString("utf8"));
+
+    const name = `Batch ${mine.length} securit${mine.length === 1 ? "y" : "ies"}.csv`;
+    const key = `${folder}/${todayInIndia()}/${Date.now()}-${safeFileName(name)}`;
+    const downloadUrl = await saveDifferenceFile(bucket, key, stackCsv(texts));
+
+    return res.json({ success: true, key, downloadUrl, securities: mine.length });
+  } catch (error) {
+    if (error.code === "MIXED_REPORTS") return fail(res, 409, { code: error.code, message: error.message });
+    console.error(`[CustodianUpload] mergeDifferenceFiles(${caType}):`, error);
+    return fail(res, 500, { message: error.message || "Could not build the combined report." });
   }
 };
 

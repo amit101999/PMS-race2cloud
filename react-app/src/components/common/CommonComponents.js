@@ -422,8 +422,8 @@ export function Sidebar({ items = [], activeKey }) {
   const location = useLocation();
   const [openKey, setOpenKey] = useState(null);
 
-  // Keep Corporate Actions open when on any of its child routes (Split, Bonus, Dividend)
-  const corporateActionPaths = ["/split", "/bonus", "/dividend", "/demerger", "/merger"];
+  // Keep Corporate Actions open when on any of its child routes
+  const corporateActionPaths = ["/split", "/bonus", "/dividend", "/demerger", "/merger", "/custodian-upload"];
   const isOnCorporateActionChild = corporateActionPaths.includes(location.pathname);
 
   // Keep any parent dropdown (Corporate Actions, Master, ...) open when on one of its child routes
