@@ -4,6 +4,8 @@ import React, { useState, useEffect, useRef, useMemo } from "react";
 import MainLayout from "../../layouts/MainLayout";
 import DownloadButton from "../../components/common/DownloadButton";
 import PreviousFiles from "../HoldingComparison/holdingComparison/PreviousFiles";
+import CaFileUploadTab, { CaModuleTabs } from "../CustodianUploadPage/CaFileUploadTab";
+import { CA_FILL_NOTE, useCaNavState } from "../CustodianUploadPage/caFill";
 import SplitReconcilePanel from "./SplitReconcilePanel";
 import "./SplitPage.css";
 import "../TempTransactionUpload/tokens.css";
@@ -60,6 +62,9 @@ function SplitPage() {
   const [ratio2, setRatio2] = useState("");
   const [recordDate, setRecordDate] = useState("");
   const [effectiveDate, setEffectiveDate] = useState("");
+  /* Manual = this page as it has always been; file = the list from the custodian file. */
+  const [tab, setTab] = useState("manual");
+  const [filledFromFile, setFilledFromFile] = useState(false);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewData, setPreviewData] = useState([]);
   const [showPreview, setShowPreview] = useState(false);
@@ -90,6 +95,33 @@ function SplitPage() {
   const { trackJob, reportJob } = useJobNotifications();
 
   useEffect(() => setPage(1), [previewData]);
+
+  /*
+   * A security picked on Custodian Upload. The form is filled in and left for
+   * the operator to check: nothing is fetched or applied on their behalf.
+   */
+  const carried = useCaNavState();
+  useEffect(() => {
+    if (!carried) return;
+    if (carried.tab) setTab(carried.tab);
+    const fill = carried.caFill;
+    if (!fill) return;
+    setIsin(fill.isin);
+    setSearchQuery(fill.isin);
+    setSecurityName(fill.securityName);
+    setRatio1(fill.forEvery);
+    setRatio2(fill.investorGets);
+    setRecordDate(fill.recordDate);
+    setEffectiveDate(fill.effectiveDate);
+    setFilledFromFile(true);
+  }, [carried]);
+
+  // The custodian file carries no security code, so take it from the securities list.
+  useEffect(() => {
+    if (!isin || securityCode) return;
+    const match = securities.find((s) => s.isin === isin);
+    if (match) setSecurityCode(match.securityCode || "");
+  }, [isin, securityCode, securities]);
 
   // The preview, its status and the reconciliation panel describe the inputs
   // they were fetched with; changing one means fetching again.
@@ -333,12 +365,17 @@ function SplitPage() {
   return (
     <MainLayout title="Stock Split">
       <div className="temp-transaction-container txn-ops ops-page">
+      <CaModuleTabs tab={tab} onChange={setTab} />
+      {tab === "file" ? <CaFileUploadTab caType="split" /> : null}
+      {tab === "manual" && (
+      <>
       <div className="temp-transaction-card">
         <div aria-live="polite">
           {success && (
             <div className="cm-verdict ok">Split saved successfully.</div>
           )}
           {error && <div className="cm-verdict bad">{error}</div>}
+          {filledFromFile && <div className="cm-verdict warn">{CA_FILL_NOTE}</div>}
         </div>
 
         <div className="split-card">
@@ -707,6 +744,8 @@ function SplitPage() {
         emptyText="No Corporate Benefit Collection comparisons yet."
         refreshToken={historyToken}
       />
+      </>
+      )}
       </div>
     </MainLayout>
 

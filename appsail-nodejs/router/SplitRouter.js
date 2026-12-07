@@ -13,6 +13,7 @@ import {
   compareWithCustodian,
   downloadDifferenceFile,
   listDifferenceHistory,
+  mergeDifferenceFiles,
 } from "../controller/corporateAction/CustodianUploadController.js";
 const router = express.Router();
 
@@ -31,4 +32,6 @@ router.get("/export-preview", exportSplitPreviewFile);
 router.get("/job-status", getSplitApplyStatus);
 router.get("/history", listDifferenceHistory("split"));
 router.get("/history/download", downloadDifferenceFile("split"));
+// One report covering every security a batch ran, built from the ones above.
+router.post("/history/merge", mergeDifferenceFiles("split"));
 export default router;

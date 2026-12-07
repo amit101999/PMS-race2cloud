@@ -1013,7 +1013,7 @@ Straightforward enough to explain.**
 
 ---
 
-# Business Documentation (docs/PMS documentation (business flow).docx)
+# Business Documentation (docs/PMS documentation (business flow).md)
 
 The business guide explains the system to the operations team and new teammates.
 
@@ -1052,9 +1052,11 @@ Its current style and structure are the standard. Preserve them.
 
 ## Formatting
 
-- Use the existing Word styles only: Title, Subtitle, Heading 1 ("N. Title"), Heading 2 ("N.M Name"), First Paragraph, Body Text, Compact (list items), Image Caption.
+- Markdown. `# ` title, then an italic "`*<date> · <author>*`" subtitle line, `## ` for "N. Title", `### ` for "N.M Name". Body paragraphs are plain text; list items are `- ` bullets, or `1. ` where the steps are in order.
 - Use tables only for lists of named things (types, files, reports, rules, terms): 2–3 columns with a header row.
 - Use an en dash ( – ) after bold labels, and curly quotes.
+- The diagram lives in `docs/media/`; link it with `![caption](media/<file>)` followed by an italic caption line.
+- Escape a literal underscore as `\_`. Escape a `|` inside a table cell as `\|`.
 - Do not restyle, reorder or rewrite sections unrelated to the change.
 
 ---

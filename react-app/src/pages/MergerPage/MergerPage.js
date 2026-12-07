@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import MainLayout from "../../layouts/MainLayout";
 import StatusBadge, { STATUS } from "../TempTransactionUpload/custody/StatusBadge";
+import CaFileUploadTab, { CaModuleTabs } from "../CustodianUploadPage/CaFileUploadTab";
+import { CA_FILL_NOTE, useCaNavState } from "../CustodianUploadPage/caFill";
 import "../SplitPage/SplitPage.css";
 import "../BonusPage/BonusPage.css";
 import "./MergerPage.css";
@@ -67,6 +69,30 @@ function MergerPage() {
   const [newSecurityName, setNewSecurityName] = useState("");
   const [ratio1, setRatio1] = useState("");
   const [ratio2, setRatio2] = useState("");
+
+  /* Manual = this page as it has always been; file = the list from the custodian file. */
+  const [tab, setTab] = useState("manual");
+  const [filledFromFile, setFilledFromFile] = useState(false);
+
+  /*
+   * A security picked on Custodian Upload. The form is filled in and left for
+   * the operator to check: nothing is fetched or applied on their behalf.
+   */
+  const carried = useCaNavState();
+  useEffect(() => {
+    if (!carried) return;
+    if (carried.tab) setTab(carried.tab);
+    const fill = carried.caFill;
+    if (!fill) return;
+    setOldIsin(fill.isin);
+    setNewIsinInput(fill.newIsin);
+    setNewSecurityName(fill.newSecurityName);
+    setRatio1(fill.forEvery);
+    setRatio2(fill.investorGets);
+    setRecordDate(fill.recordDate);
+    setEffectiveDate(fill.effectiveDate);
+    setFilledFromFile(true);
+  }, [carried]);
 
   const [securities, setSecurities] = useState([]);
   const [loadError, setLoadError] = useState(null);
@@ -515,8 +541,13 @@ function MergerPage() {
   return (
     <MainLayout title="Merger">
       <div className="temp-transaction-container txn-ops ops-page">
+      <CaModuleTabs tab={tab} onChange={setTab} />
+      {tab === "file" ? <CaFileUploadTab caType="merger" /> : null}
+      {tab === "manual" && (
+      <>
       <div className="temp-transaction-card">
         <div className="merger-page">
+          {filledFromFile && <div className="cm-verdict warn">{CA_FILL_NOTE}</div>}
           {loadError && (
             <div className="cm-verdict bad">
               {loadError} (old ISIN suggestions may be empty until the list loads.)
@@ -830,6 +861,8 @@ function MergerPage() {
             </div>
           ) : null}
         </div>
+      )}
+      </>
       )}
       </div>
     </MainLayout>

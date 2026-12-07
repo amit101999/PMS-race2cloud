@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import MainLayout from "../../layouts/MainLayout";
 import PreviousFiles from "../HoldingComparison/holdingComparison/PreviousFiles";
+import CaFileUploadTab, { CaModuleTabs } from "../CustodianUploadPage/CaFileUploadTab";
+import { CA_FILL_NOTE, useCaNavState } from "../CustodianUploadPage/caFill";
 import SplitReconcilePanel from "../SplitPage/SplitReconcilePanel";
 import "./DividendPage.css";
 import "../TempTransactionUpload/tokens.css";
@@ -115,8 +117,43 @@ function DividendPage() {
   const [recordDate, setRecordDate] = useState("");
   const [paymentDate, setPaymentDate] = useState("");
 
+  /* Manual = this page as it has always been; file = the list from the custodian file. */
+  const [tab, setTab] = useState("manual");
+  const [filledFromFile, setFilledFromFile] = useState(false);
+
   const [securities, setSecurities] = useState([]);
   const [showDropdown, setShowDropdown] = useState(false);
+
+  /*
+   * A security picked on Custodian Upload. The form is filled in and left for
+   * the operator to check: nothing is fetched or applied on their behalf.
+   */
+  const carried = useCaNavState();
+  useEffect(() => {
+    if (!carried) return;
+    if (carried.tab) setTab(carried.tab);
+    const fill = carried.caFill;
+    if (!fill) return;
+    setIsin(fill.isin);
+    setCompanyName(fill.securityName);
+    setRate(fill.rate);
+    setExDate(fill.exDate);
+    setRecordDate(fill.recordDate);
+    setFilledFromFile(true);
+  }, [carried]);
+
+  /*
+   * This page is keyed on the security code, which the custodian file does not
+   * carry, so look it up from the securities list once that has loaded.
+   */
+  useEffect(() => {
+    if (!isin || symbol) return;
+    const match = securities.find((s) => s.isin === isin);
+    if (match) {
+      setSymbol(match.securityCode || "");
+      setSearchQuery(match.securityCode || "");
+    }
+  }, [isin, symbol, securities]);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -796,6 +833,10 @@ function DividendPage() {
   return (
     <MainLayout title="Dividend">
       <div className="temp-transaction-container txn-ops ops-page">
+      <CaModuleTabs tab={tab} onChange={setTab} />
+      {tab === "file" ? <CaFileUploadTab caType="dividend" /> : null}
+      {tab === "manual" && (
+      <>
       <div className="temp-transaction-card">
         <h3 className="ops-card-title">Add Dividend</h3>
 
@@ -806,6 +847,7 @@ function DividendPage() {
         {previewEmptyMessage && (
           <div className="cm-verdict warn">{previewEmptyMessage}</div>
         )}
+        {filledFromFile && <div className="cm-verdict warn">{CA_FILL_NOTE}</div>}
 
         <form className="dividend-card" onSubmit={(e) => e.preventDefault()}>
           <div className="account-code-search" ref={dropdownRef}>
@@ -1547,6 +1589,8 @@ function DividendPage() {
             </table>
           </div>
         </div>
+      )}
+      </>
       )}
       </div>
     </MainLayout>

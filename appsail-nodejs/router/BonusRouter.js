@@ -14,6 +14,7 @@ import {
   compareWithCustodian,
   downloadDifferenceFile,
   listDifferenceHistory,
+  mergeDifferenceFiles,
 } from "../controller/corporateAction/CustodianUploadController.js";
 
 const router = express.Router();
@@ -27,6 +28,8 @@ router.post("/send-receivable", sendBonusReceivable);
 router.post("/compare-benefit", compareWithBenefit("bonus"));
 router.get("/history", listDifferenceHistory("bonus"));
 router.get("/history/download", downloadDifferenceFile("bonus"));
+// One report covering every security a batch ran, built from the ones above.
+router.post("/history/merge", mergeDifferenceFiles("bonus"));
 router.get("/export-preview", exportBonusPreviewFile);
 router.post("/apply", applyStockBonus);
 // Temporary: apply without the custodian files (no Receivable / Benefit check).

@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import MainLayout from "../../layouts/MainLayout";
 import StatusBadge, { STATUS } from "../TempTransactionUpload/custody/StatusBadge";
+import CaFileUploadTab, { CaModuleTabs } from "../CustodianUploadPage/CaFileUploadTab";
+import { CA_FILL_NOTE, useCaNavState } from "../CustodianUploadPage/caFill";
 import "../SplitPage/SplitPage.css";
 import "../BonusPage/BonusPage.css";
 import "./DemergerPage.css";
@@ -59,6 +61,39 @@ function DemergerPage() {
   const [securities, setSecurities] = useState([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [showDropdown, setShowDropdown] = useState(false);
+
+  /* Manual = this page as it has always been; file = the list from the custodian file. */
+  const [tab, setTab] = useState("manual");
+  const [filledFromFile, setFilledFromFile] = useState(false);
+
+  /*
+   * A security picked on Custodian Upload. The form is filled in and left for
+   * the operator to check: nothing is fetched or applied on their behalf.
+   */
+  const carried = useCaNavState();
+  useEffect(() => {
+    if (!carried) return;
+    if (carried.tab) setTab(carried.tab);
+    const fill = carried.caFill;
+    if (!fill) return;
+    setOldIsin(fill.isin);
+    setSearchQuery(fill.isin);
+    setOldSecurityName(fill.securityName);
+    setNewIsin(fill.newIsin);
+    setNewSecurityName(fill.newSecurityName);
+    setRatio1(fill.forEvery);
+    setRatio2(fill.investorGets);
+    setRecordDate(fill.recordDate);
+    setEffectiveDate(fill.effectiveDate);
+    setFilledFromFile(true);
+  }, [carried]);
+
+  // The custodian file carries no security code, so take it from the securities list.
+  useEffect(() => {
+    if (!oldIsin || oldSecurityCode) return;
+    const match = securities.find((s) => s.isin === oldIsin);
+    if (match) setOldSecurityCode(match.securityCode || "");
+  }, [oldIsin, oldSecurityCode, securities]);
 
   const [loadError, setLoadError] = useState(null);
   const [formError, setFormError] = useState(null);
@@ -433,8 +468,13 @@ function DemergerPage() {
   return (
     <MainLayout title="Demerger">
       <div className="temp-transaction-container txn-ops ops-page">
+      <CaModuleTabs tab={tab} onChange={setTab} />
+      {tab === "file" ? <CaFileUploadTab caType="demerger" /> : null}
+      {tab === "manual" && (
+      <>
       <div className="temp-transaction-card">
         <div className="demerger-page">
+          {filledFromFile && <div className="cm-verdict warn">{CA_FILL_NOTE}</div>}
           {loadError && (
             <div className="cm-verdict bad">
               {loadError} (dropdown may be empty until the list loads.)
@@ -773,6 +813,8 @@ function DemergerPage() {
             </>
           )}
         </div>
+      )}
+      </>
       )}
       </div>
     </MainLayout>
