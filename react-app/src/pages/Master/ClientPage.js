@@ -27,7 +27,6 @@ const DEFAULT_COLUMNS = [
   "Status",
   "Group_Name",
   "Scheme_Code",
-  "Account_Type",
   "Client_Status",
   "DP_Client_Id",
   "Inception_Date",
@@ -481,13 +480,25 @@ function ClientPage() {
                     <span className="client-column-title">
                       Columns on screen ({shownColumns.length})
                     </span>
-                    <button
-                      type="button"
-                      className="client-filter-link"
-                      onClick={() => updateChosenColumns(DEFAULT_COLUMNS)}
-                    >
-                      Reset to default
-                    </button>
+                    <span className="client-column-head-actions">
+                      <button
+                        type="button"
+                        className="client-filter-link"
+                        onClick={() => updateChosenColumns(DEFAULT_COLUMNS)}
+                      >
+                        Reset to default
+                      </button>
+                      <button
+                        type="button"
+                        className="client-sort-btn client-column-close"
+                        onClick={() => {
+                          setShowColumnPicker(false);
+                          setColumnSearch("");
+                        }}
+                      >
+                        Close
+                      </button>
+                    </span>
                   </div>
                   <div className="client-column-chips">
                     {shownColumns.map((c) =>

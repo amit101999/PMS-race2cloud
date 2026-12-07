@@ -26,14 +26,14 @@ import HoldingComparisonRouter from "./router/holdingComparisonRouter/HoldingCom
 import NotificationRouter from "./router/NotificationRouter.js";
 import CustodianUploadRouter from "./router/CustodianUploadRouter.js";
 
-app.use(
-  cors({
-    origin: ["http://localhost:5000", "http://localhost:3000"],
-    credentials: true,
-    methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization"],
-  }),
-);
+// app.use(
+//   cors({
+//     origin: ["http://localhost:5000", "http://localhost:3000"],
+//     credentials: true,
+//     methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+//     allowedHeaders: ["Content-Type", "Authorization"],
+//   }),
+// );
 
 app.use(Express.json());
 app.use(Express.urlencoded({ extended: true }));

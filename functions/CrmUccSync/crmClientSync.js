@@ -4,13 +4,16 @@
  * Saves Zoho CRM records into `clientIds` (one row = one CRM Scheme Enrollment) and
  * each client's nominee subform into `Client_Nominees` (one row = one nominee).
  *
- * COPIED into CrmClientMasterSync, CrmUccSync, CrmSchemeEnrollmentSync and
- * CrmAccountGroupMasterSync (Catalyst deploys each function on its own).
- * Change all four copies together.
+ * COPIED into CrmClientMasterSync, CrmUccSync, CrmSchemeEnrollmentSync,
+ * CrmAccountGroupMasterSync, CrmDealSync and CrmSchemeSync (Catalyst deploys each
+ * function on its own). Change all six copies together.
  *
- * - An enrollment event reads its client and UCC (and the group with the client's
- *   PAN) from CRM and adds or updates the whole row.
- * - A client, UCC or group event updates its own columns on the rows linked to it.
+ * - An enrollment event reads its client, UCC, deal and scheme (and the group with
+ *   the client's PAN) from CRM and adds or updates the whole row.
+ * - A client, UCC, group, deal or scheme event updates its own columns on the rows
+ *   linked to it.
+ * - Each column has one source module. Deal and scheme fields fill only the columns
+ *   listed below, never a same-named column, so they cannot overwrite client data.
  * - An empty CRM field keeps the old value.
  * - A nominee removed in CRM is deleted from `Client_Nominees`.
  * - A field is saved only when its column exists, so a column added later starts
@@ -68,12 +71,30 @@ const CLIENT_ADDRESSES = {
 
 const UCC_FIELDS = {
   Actual_Code: "Name",
-  DP_Id: "DPID",
 };
 
 const ENROLLMENT_FIELDS = {
   Scheme_Code: "Scheme",
-  Inception_Date: "Portfolio_Inception_Date",
+};
+
+/** Account details that only the deal holds. */
+const DEAL_FIELDS = {
+  Agreement_Date: "Agreement_Date",
+  Inception_Date: "Inception_Date",
+  DP_Id: "DP_ID1",
+  Bill_Group: "Bill_Group",
+  Intermediary: "Intermediary",
+  Operation_Type: "Operation_Type",
+  Branch_Code: "Ayan_Branch1",
+  Bank_Code: "PMS_Bank_Name",
+  Bank_Account_Id: "PMS_Bank_Account_No",
+  PMS: "PMS_Bank_Account_No",
+  PIS: "Bank_2_Account_Number",
+};
+
+/** CRM Products module = schemes. */
+const SCHEME_FIELDS = {
+  Dividend_Account_No: "Dividend_Bank_Account",
 };
 
 const GROUP_FIELDS = {
@@ -98,7 +119,7 @@ const RESERVED_COLUMNS = new Set([
   "WS_client_id", "WS_Account_code", "CRM_Client_Id", "CRM_UCC_Id", "CRM_Enrollment_Id", "CRM_Nominee_Id", "Client_PAN",
   "Bank_Account_Id", "Account_Code",
   ...Object.keys(CLIENT_ADDRESSES),
-  ...[CLIENT_FIELDS, UCC_FIELDS, ENROLLMENT_FIELDS, GROUP_FIELDS].flatMap((fields) => Object.keys(fields)),
+  ...[CLIENT_FIELDS, UCC_FIELDS, ENROLLMENT_FIELDS, GROUP_FIELDS, DEAL_FIELDS, SCHEME_FIELDS].flatMap((fields) => Object.keys(fields)),
 ]);
 
 /** CRM system and excluded fields, left out of the "not saved" log line. */
@@ -140,8 +161,11 @@ function toColumnValue(value, column) {
   return text;
 }
 
-/** Column values for one CRM record. Empty CRM fields are left out. */
-function mapRecord(record, fields, columns) {
+/**
+ * Column values for one CRM record. Empty CRM fields are left out.
+ * With `sameNames`, a CRM field also fills a column that has its exact name.
+ */
+function mapRecord(record, fields, columns, sameNames = true) {
   const values = {};
   const put = (columnName, raw) => {
     const column = columns.get(columnName);
@@ -152,6 +176,7 @@ function mapRecord(record, fields, columns) {
   };
 
   for (const [columnName, crmField] of Object.entries(fields)) put(columnName, record[crmField]);
+  if (!sameNames) return values;
 
   const mappedFields = new Set(Object.values(fields));
   for (const [crmField, raw] of Object.entries(record)) {
@@ -352,6 +377,30 @@ async function syncGroup(app, group, columns) {
   console.log(`[crmClientSync] group ${group.id}: ${rows.length} row(s) updated`);
 }
 
+async function syncDeal(app, deal, columns) {
+  const enrollmentId = deal.Scheme_Enrollment?.id;
+  const virtualCode = plainValue(deal.Scheme_Enrollment);
+  let rows = enrollmentId ? await findRows(app, `CRM_Enrollment_Id = '${esc(enrollmentId)}'`) : [];
+  // The enrollment event may not have reached the row yet; its virtual code still links it.
+  if (rows.length === 0 && virtualCode) rows = await findRows(app, `WS_Account_code = '${esc(virtualCode)}'`);
+  const values = mapRecord(deal, DEAL_FIELDS, columns, false);
+  for (const row of rows) await updateRow(app, row, values);
+  console.log(`[crmClientSync] deal ${deal.id}: ${rows.length} row(s) updated`);
+}
+
+/** A scheme is shared by every client in it, so its rows are found by scheme name. */
+async function syncScheme(app, scheme, columns) {
+  const schemeName = plainValue(scheme.Product_Name);
+  if (!schemeName) {
+    console.warn(`[crmClientSync] scheme ${scheme.id}: no Product Name, nothing to match`);
+    return;
+  }
+  const rows = await findRows(app, `Scheme_Code = '${esc(schemeName)}'`);
+  const values = mapRecord(scheme, SCHEME_FIELDS, columns, false);
+  for (const row of rows) await updateRow(app, row, values);
+  console.log(`[crmClientSync] scheme ${scheme.id}: ${rows.length} row(s) updated`);
+}
+
 /**
  * Trades and holdings are stored by virtual code, so an edited code is applied
  * only when the old one has no trades and no other row holds the new one.
@@ -374,6 +423,8 @@ async function syncEnrollment(app, enrollment, columns) {
 
   const client = await getRecord(app, "Client_Masters", enrollment.Client?.id);
   const ucc = await getRecord(app, "UCCs", enrollment.UCC?.id);
+  const deal = await getRecord(app, "Deals", enrollment.Deal_Name?.id);
+  const scheme = await getRecord(app, "Products", enrollment.Scheme?.id);
   const group = await findGroupByPan(app, client?.Client_PAN_No);
 
   // The enrollment may be the first event for a client saved before this sync existed.
@@ -391,6 +442,8 @@ async function syncEnrollment(app, enrollment, columns) {
     if (group) Object.assign(values, mapRecord(group, GROUP_FIELDS, columns));
     Object.assign(values, mapRecord(enrollment, ENROLLMENT_FIELDS, columns));
     if (ucc) Object.assign(values, mapRecord(ucc, UCC_FIELDS, columns));
+    if (deal) Object.assign(values, mapRecord(deal, DEAL_FIELDS, columns, false));
+    if (scheme) Object.assign(values, mapRecord(scheme, SCHEME_FIELDS, columns, false));
     if (client) Object.assign(values, mapClient(client, columns));
     keepFullAadhaar(values, existingRow, "First_Holder_Aadhaar");
     return values;
@@ -455,4 +508,4 @@ async function runSync(app, event, sync) {
   for (const record of records) await sync(app, record, columns);
 }
 
-module.exports = { runSync, syncClient, syncUcc, syncGroup, syncEnrollment };
+module.exports = { runSync, syncClient, syncUcc, syncGroup, syncEnrollment, syncDeal, syncScheme };

@@ -562,6 +562,25 @@
   gap: 8px 16px;
 }
 
+.client-column-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.client-column-close {
+  border-color: var(--ds-brand);
+  border-radius: 8px;
+  background: var(--ds-brand);
+  color: #ffffff;
+}
+
+.client-column-close:hover:not(:disabled) {
+  border-color: var(--ds-brand-hover);
+  background: var(--ds-brand-hover);
+  color: #ffffff;
+}
+
 .client-column-add-head {
   padding-top: 12px;
   border-top: 1px solid var(--ds-border);
